@@ -1,0 +1,74 @@
+{
+  "launchyard_version": "0.1.0",
+  "pack": "default",
+  "pack_version": "0.1.0",
+  "spec": {
+    "title": "Flint Beacon",
+    "slug": "flint-beacon",
+    "genre": "utility",
+    "seed": 133716719,
+    "os_target": "all",
+    "edition": "python-desktop",
+    "language": "python",
+    "components": {
+      "core": {
+        "slot": "core",
+        "id": "dir_organizer",
+        "name": "Directory Organizer",
+        "desc": "Classify files by extension"
+      },
+      "pipeline": {
+        "slot": "pipeline",
+        "id": "watch_poll",
+        "name": "Snapshot Poller",
+        "desc": "Compare directory state between ticks"
+      },
+      "style": {
+        "slot": "style",
+        "id": "mono",
+        "name": "Monospace",
+        "desc": "Everything in a typewriter face",
+        "extra": {
+          "font": "ui-monospace, \"SF Mono\", Menlo, Consolas, monospace",
+          "pad": "14px",
+          "radius": "4px",
+          "weight": "500"
+        }
+      },
+      "theme": {
+        "slot": "theme",
+        "id": "amber_ops",
+        "name": "Amber Ops",
+        "desc": "Amber on warm black",
+        "extra": {
+          "accent": "#FBBF24",
+          "bg": "#1C1917",
+          "danger": "#F87171",
+          "text": "#F5F0E6"
+        }
+      }
+    },
+    "params": {
+      "hue_shift": -4,
+      "name_max": 51,
+      "notes_limit": 11,
+      "poll_ticks": 4,
+      "tone_shift": 2
+    },
+    "description": "Flint Beacon is a small tool built in Rust for one job: Directory Organizer. Results go through Snapshot Poller, and nothing on disk changes until you tick the box or pass --apply. It opens in a browser window, also works from the terminal, has no dependencies and is covered by tests."
+  },
+  "fingerprint": "8cb164afe612405db1ca940cc7c532d163ab4659ae1163ec6c6d71ec9748fc5e",
+  "files": [
+    "pyproject.toml",
+    "main.py",
+    "flint_beacon/__init__.py",
+    "flint_beacon/__main__.py",
+    "flint_beacon/core.py",
+    "flint_beacon/ui.py",
+    "tests/test_core.py",
+    "README.md",
+    ".gitignore",
+    ".github/workflows/ci.yml"
+  ],
+  "throwaway": false
+}

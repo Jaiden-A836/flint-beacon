@@ -1,0 +1,180 @@
+"""What Flint Beacon does and how it reports.
+
+The job is "Directory Organizer" (Classify files by extension) and results are handled by
+"Snapshot Poller" (Compare directory state between ticks). Nothing on disk changes unless
+`Options.apply` is set.
+"""
+
+import json
+import shutil
+import time
+from pathlib import Path
+
+NOTES_LIMIT = 11
+NAME_MAX = 51
+POLL_TICKS = 4
+
+
+class Action:
+    """One planned or reported step: a move, a rename or a note."""
+
+    def __init__(self, kind, source=None, target=None, text=""):
+        self.kind, self.source, self.target, self.text = kind, source, target, text
+
+
+class Options:
+    """Settings of one run."""
+
+    def __init__(self, apply=False, prefix=""):
+        self.apply = apply
+        self.prefix = prefix
+
+
+class Report:
+    """What a run found and did."""
+
+    def __init__(self):
+        self.scanned = 0
+        self.actions = []
+        self.counts = {}
+        self.applied = 0
+        self.changes = []
+
+    def count(self, key, amount=1):
+        """Add to a named counter."""
+        self.counts[key] = self.counts.get(key, 0) + amount
+
+
+def files_in(root):
+    """Regular, non-hidden files directly inside `root`, sorted by name."""
+    return sorted(p for p in Path(root).iterdir() if p.is_file() and not p.name.startswith("."))
+
+
+def format_action(action):
+    """One line of text for an action."""
+    if action.kind == "note":
+        return action.text
+    if action.kind == "move":
+        return f"move {action.source.name} -> {action.target.parent.name}/{action.target.name}"
+    return f"rename {action.source.name} -> {action.target.name}"
+
+
+def apply_actions(report):
+    """Carry out every move and rename, never overwriting an existing file."""
+    for action in report.actions:
+        if action.kind == "note" or action.target.exists():
+            continue
+        action.target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(action.source), str(action.target))
+        report.applied += 1
+
+
+TASK = "sort files into folders by type"
+
+CATEGORIES = {
+    "images": ("png", "jpg", "jpeg", "gif", "webp", "svg"),
+    "documents": ("pdf", "doc", "docx", "txt", "md", "rtf"),
+    "code": ("rs", "py", "js", "ts", "c", "go", "java"),
+    "archives": ("zip", "tar", "gz", "7z"),
+    "logs": ("log",),
+}
+
+
+def category(path):
+    extension = path.suffix.lstrip(".").lower()
+    for name, extensions in CATEGORIES.items():
+        if extension in extensions:
+            return name
+    return "other"
+
+
+def analyze(root, options):
+    """Plan one move per file into a folder named after its category."""
+    report = Report()
+    for path in files_in(root):
+        report.scanned += 1
+        folder = category(path)
+        report.count(folder)
+        target = root / folder / path.name
+        if target.exists():
+            report.actions.append(Action("note", text=f"skipped {path.name}: already in {folder}"))
+        else:
+            report.actions.append(Action("move", path, target))
+    return report
+
+
+
+MODE = "snapshots: compares the folder before and after, changes files only with --apply"
+
+
+def snapshot(root):
+    """File name and size of every file directly inside `root`."""
+    return {path.name: path.stat().st_size for path in files_in(root)}
+
+
+def differences(before, after):
+    changes = []
+    for name, size in after.items():
+        if name not in before:
+            changes.append(f"+ {name}")
+        elif before[name] != size:
+            changes.append(f"~ {name}")
+    changes += [f"- {name}" for name in before if name not in after]
+    return changes
+
+
+def execute(root, report, options):
+    """Take a snapshot, apply if requested, then poll until the folder stops changing
+    (at most a few ticks) and record what differs from the first snapshot."""
+    start = snapshot(root)
+    if options.apply:
+        apply_actions(report)
+    latest = snapshot(root)
+    for _ in range(POLL_TICKS):
+        time.sleep(0.02)
+        current = snapshot(root)
+        if current == latest:
+            break
+        latest = current
+    report.changes = differences(start, latest)
+
+
+def render(report):
+    """A readable summary including the changes seen between snapshots."""
+    lines = [f"scanned {report.scanned} file(s)"]
+    lines += [f"  {key}: {value}" for key, value in report.counts.items()]
+    lines += [f"  {format_action(action)}" for action in report.actions]
+    if report.changes:
+        lines.append("changes between snapshots:")
+        lines += [f"  {change}" for change in report.changes]
+    else:
+        lines.append("no changes between snapshots")
+    return "\n".join(lines) + "\n"
+
+
+
+def run(root, options):
+    """Analyze `root`, execute the pipeline and return the finished report."""
+    root = Path(root).expanduser()
+    if not root.is_dir():
+        raise NotADirectoryError(f"{root} is not a folder")
+    report = analyze(root, options)
+    execute(root, report, options)
+    return report
+
+
+def create_demo(parent):
+    """Make a small folder with messy files to try the tool on."""
+    folder = Path(parent) / "flint-beacon-demo"
+    folder.mkdir(parents=True, exist_ok=True)
+    samples = {
+        "Holiday Photo 1.PNG": "image",
+        "Report FINAL (v2).docx": "document",
+        "notes.txt": "2024-01-01 ERROR disk full\n2024-01-01 WARN slow\nok\n",
+        "main.py": "print('hi')\n",
+        "backup.zip": "zip",
+        "server.log": "ERROR boot failed\nWARN retry\n",
+    }
+    for name, content in samples.items():
+        (folder / name).write_text(content, encoding="utf-8")
+    return folder
